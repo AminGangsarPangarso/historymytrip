@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Travel Map — Peta Perjalananku</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #ffffff; --bg2: #f5f5f3; --bg3: #eeede8;
+    --text: #1a1a18; --text2: #6b6b67; --text3: #9b9b97;
+    --border: rgba(0,0,0,0.12); --border2: rgba(0,0,0,0.22);
+    --radius: 8px; --radius-lg: 12px;
+    --green: #1D9E75; --green-bg: #E1F5EE; --green-text: #085041;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1a; --bg2: #252523; --bg3: #2e2e2c;
+      --text: #f0f0ec; --text2: #a0a09c; --text3: #6a6a66;
+      --border: rgba(255,255,255,0.1); --border2: rgba(255,255,255,0.2);
+    }
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg3); color: var(--text); min-height: 100vh; }
+  header { background: var(--bg); border-bottom: 0.5px solid var(--border); padding: 14px 20px; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 18px; font-weight: 500; }
+  header span { font-size: 13px; color: var(--text2); }
+  .container { max-width: 960px; margin: 0 auto; padding: 16px; }
+  #stats-bar { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; margin-bottom: 14px; }
+  .stat-card { background: var(--bg); border-radius: var(--radius); padding: 12px 14px; border: 0.5px solid var(--border); }
+  .stat-label { font-size: 12px; color: var(--text2); margin-bottom: 4px; }
+  .stat-val { font-size: 22px; font-weight: 500; }
+  #filter-bar { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+  .filter-label { font-size: 12px; color: var(--text2); }
+  .filter-btn { font-size: 12px; padding: 5px 13px; border-radius: 20px; border: 0.5px solid var(--border2); background: var(--bg); color: var(--text); cursor: pointer; transition: all .15s; }
+  .filter-btn.active { background: var(--green); border-color: var(--green); color: #fff; }
+  #map { width: 100%; height: 440px; border-radius: var(--radius-lg); overflow: hidden; border: 0.5px solid var(--border); position: relative; margin-bottom: 14px; }
+  #click-hint { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.65); color: #fff; font-size: 12px; padding: 5px 16px; border-radius: 20px; pointer-events: none; white-space: nowrap; z-index: 500; }
+  #add-panel { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 16px; margin-bottom: 14px; display: none; }
+  #add-panel h3 { font-size: 14px; font-weight: 500; margin-bottom: 12px; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .form-row.full { grid-template-columns: 1fr; }
+  input[type=text], textarea, select {
+    width: 100%; padding: 8px 10px; font-size: 13px;
+    border: 0.5px solid var(--border2); border-radius: var(--radius);
+    background: var(--bg2); color: var(--text); outline: none;
+    font-family: inherit;
+  }
+  input[type=text]:focus, textarea:focus, select:focus { border-color: var(--green); }
+  textarea { resize: vertical; min-height: 60px; }
+  .btn-primary { background: var(--green); color: #fff; border: none; border-radius: var(--radius); padding: 9px 18px; font-size: 13px; font-weight: 500; cursor: pointer; }
+  .btn-secondary { background: var(--bg2); color: var(--text); border: 0.5px solid var(--border2); border-radius: var(--radius); padding: 9px 18px; font-size: 13px; cursor: pointer; }
+  .btn-del { background: #FCEBEB; color: #A32D2D; border: 0.5px solid #F7C1C1; border-radius: var(--radius); padding: 4px 10px; font-size: 12px; cursor: pointer; flex-shrink: 0; }
+  #list-title { font-size: 13px; font-weight: 500; margin-bottom: 8px; }
+  #places-list { display: flex; flex-direction: column; gap: 8px; }
+  .place-card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: flex; gap: 10px; align-items: flex-start; }
+  .place-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; margin-top: 5px; }
+  .place-info { flex: 1; min-width: 0; }
+  .place-name { font-size: 13px; font-weight: 500; }
+  .place-meta { font-size: 11px; color: var(--text2); margin-top: 2px; }
+  .place-note { font-size: 12px; color: var(--text2); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .place-img { width: 52px; height: 52px; border-radius: var(--radius); object-fit: cover; flex-shrink: 0; border: 0.5px solid var(--border); }
+  .cat-badge { display: inline-block; font-size: 10px; padding: 2px 8px; border-radius: 10px; font-weight: 500; margin-top: 3px; }
+  .empty-state { text-align: center; padding: 32px; color: var(--text2); font-size: 13px; }
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 1000; align-items: center; justify-content: center; padding: 16px; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: var(--bg); border-radius: var(--radius-lg); padding: 20px; width: 320px; max-width: 100%; }
+  .modal h4 { font-size: 16px; font-weight: 500; margin-bottom: 10px; }
+  .modal-img { width: 100%; height: 140px; object-fit: cover; border-radius: var(--radius); margin-bottom: 10px; }
+  .modal p { font-size: 13px; color: var(--text2); margin-bottom: 4px; }
+  .modal-note { font-size: 13px; color: var(--text); margin-top: 6px; line-height: 1.5; }
+  .modal-close { margin-top: 14px; width: 100%; padding: 9px; font-size: 13px; border-radius: var(--radius); border: 0.5px solid var(--border2); background: var(--bg2); color: var(--text); cursor: pointer; }
+
+  @media (max-width: 600px) {
+    #stats-bar { grid-template-columns: repeat(2, 1fr); }
+    .form-row { grid-template-columns: 1fr; }
+    #map { height: 320px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1D9E75" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
+  <h1>Peta Perjalananku</h1>
+  <span>Klik di peta untuk tandai tempat</span>
+</header>
+
+<div class="container">
+  <div id="stats-bar">
+    <div class="stat-card"><div class="stat-label">Total tempat</div><div class="stat-val" id="s-total">0</div></div>
+    <div class="stat-card"><div class="stat-label">Kota</div><div class="stat-val" id="s-kota">0</div></div>
+    <div class="stat-card"><div class="stat-label">Negara</div><div class="stat-val" id="s-negara">0</div></div>
+    <div class="stat-card"><div class="stat-label">Kategori</div><div class="stat-val" id="s-cat">0</div></div>
+  </div>
+
+  <div id="filter-bar">
+    <span class="filter-label">Filter:</span>
+    <button class="filter-btn active" data-cat="semua">Semua</button>
+    <button class="filter-btn" data-cat="pantai">Pantai</button>
+    <button class="filter-btn" data-cat="kuliner">Kuliner</button>
+    <button class="filter-btn" data-cat="alam">Alam</button>
+    <button class="filter-btn" data-cat="budaya">Budaya</button>
+    <button class="filter-btn" data-cat="kota">Kota</button>
+    <button class="filter-btn" data-cat="lainnya">Lainnya</button>
+  </div>
+
+  <div id="map">
+    <div id="click-hint">Klik di peta untuk menambah lokasi</div>
+  </div>
+
+  <div id="add-panel">
+    <h3 id="add-title">Tambah lokasi baru</h3>
+    <div class="form-row">
+      <input type="text" id="f-name" placeholder="Nama tempat *">
+      <select id="f-cat">
+        <option value="pantai">Pantai</option>
+        <option value="kuliner">Kuliner</option>
+        <option value="alam">Alam</option>
+        <option value="budaya">Budaya</option>
+        <option value="kota">Kota</option>
+        <option value="lainnya">Lainnya</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <input type="text" id="f-kota" placeholder="Kota">
+      <input type="text" id="f-negara" placeholder="Negara">
+    </div>
+    <div class="form-row full">
+      <textarea id="f-note" placeholder="Catatan / cerita singkat..."></textarea>
+    </div>
+    <div class="form-row full">
+      <input type="text" id="f-img" placeholder="URL foto (opsional)">
+    </div>
+    <div style="display:flex;gap:8px;margin-top:4px">
+      <button class="btn-primary" id="btn-save">Simpan lokasi</button>
+      <button class="btn-secondary" id="btn-cancel">Batal</button>
+    </div>
+  </div>
+
+  <div id="list-title">Tempat yang dikunjungi</div>
+  <div id="places-list"></div>
+</div>
+
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal">
+    <h4 id="m-name"></h4>
+    <img id="m-img" class="modal-img" src="" style="display:none" alt="">
+    <p id="m-loc"></p>
+    <p id="m-cat-text"></p>
+    <p class="modal-note" id="m-note"></p>
+    <button class="modal-close" id="m-close">Tutup</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const CAT_COLORS = {pantai:'#378ADD',kuliner:'#D85A30',alam:'#639922',budaya:'#7F77DD',kota:'#888780',lainnya:'#D4537E'};
+const CAT_BG    = {pantai:'#E6F1FB',kuliner:'#FAECE7',alam:'#EAF3DE',budaya:'#EEEDFE',kota:'#F1EFE8',lainnya:'#FBEAF0'};
+const CAT_TXT   = {pantai:'#0C447C',kuliner:'#712B13',alam:'#27500A',budaya:'#3C3489',kota:'#444441',lainnya:'#72243E'};
+const STORAGE_KEY = 'travelmap_places_v1';
+
+let places = [];
+let markers = {};
+let pendingLatLng = null;
+let activeFilter = 'semua';
+
+const map = L.map('map', {zoomControl:true}).setView([-2.5, 118], 5);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  attribution: '&copy; Esri', maxZoom: 18
+}).addTo(map);
+
+function makeIcon(cat) {
+  const c = CAT_COLORS[cat] || '#888780';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="36" viewBox="0 0 28 36"><path d="M14 0C6.27 0 0 6.27 0 14c0 9.33 14 22 14 22S28 23.33 28 14C28 6.27 21.73 0 14 0z" fill="${c}"/><circle cx="14" cy="14" r="6" fill="white" fill-opacity="0.9"/></svg>`;
+  return L.divIcon({className:'',html:svg,iconSize:[28,36],iconAnchor:[14,36],popupAnchor:[0,-36]});
+}
+
+function loadPlaces() {
+  try { places = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch(e) { places = []; }
+  renderAll();
+}
+
+function savePlaces() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(places));
+}
+
+function renderAll() {
+  Object.values(markers).forEach(m => map.removeLayer(m));
+  markers = {};
+  const filtered = activeFilter === 'semua' ? places : places.filter(p => p.cat === activeFilter);
+  filtered.forEach(p => addMarker(p));
+  renderList();
+  updateStats();
+}
+
+function addMarker(p) {
+  const m = L.marker([p.lat, p.lng], {icon: makeIcon(p.cat)}).addTo(map);
+  m.on('click', () => openModal(p));
+  markers[p.id] = m;
+}
+
+function openModal(p) {
+  document.getElementById('m-name').textContent = p.name;
+  const loc = [p.kota, p.negara].filter(Boolean).join(', ');
+  document.getElementById('m-loc').textContent = loc || '';
+  document.getElementById('m-cat-text').textContent = p.cat ? 'Kategori: ' + p.cat : '';
+  document.getElementById('m-note').textContent = p.note || '';
+  const img = document.getElementById('m-img');
+  if (p.img) { img.src = p.img; img.style.display = 'block'; } else { img.style.display = 'none'; }
+  document.getElementById('modal-overlay').classList.add('open');
+}
+
+document.getElementById('m-close').onclick = () => document.getElementById('modal-overlay').classList.remove('open');
+document.getElementById('modal-overlay').onclick = function(e) { if(e.target===this) this.classList.remove('open'); };
+
+function renderList() {
+  const el = document.getElementById('places-list');
+  const filtered = activeFilter === 'semua' ? places : places.filter(p => p.cat === activeFilter);
+  if (!filtered.length) {
+    el.innerHTML = `<div class="empty-state">Belum ada tempat${activeFilter !== 'semua' ? ' untuk kategori ini' : ''}.<br>Klik di peta untuk mulai menambah!</div>`;
+    return;
+  }
+  el.innerHTML = filtered.slice().reverse().map(p => {
+    const loc = [p.kota, p.negara].filter(Boolean).join(', ');
+    return `<div class="place-card">
+      <div class="place-dot" style="background:${CAT_COLORS[p.cat]||'#888'}"></div>
+      <div class="place-info">
+        <div class="place-name">${esc(p.name)}</div>
+        ${loc ? `<div class="place-meta">${esc(loc)}</div>` : ''}
+        <span class="cat-badge" style="background:${CAT_BG[p.cat]};color:${CAT_TXT[p.cat]}">${p.cat}</span>
+        ${p.note ? `<div class="place-note">${esc(p.note)}</div>` : ''}
+      </div>
+      ${p.img ? `<img class="place-img" src="${esc(p.img)}" onerror="this.style.display='none'" alt="">` : ''}
+      <button class="btn-del" onclick="deletePlace('${p.id}')">Hapus</button>
+    </div>`;
+  }).join('');
+}
+
+function updateStats() {
+  document.getElementById('s-total').textContent = places.length;
+  document.getElementById('s-kota').textContent = new Set(places.map(p => p.kota).filter(Boolean)).size;
+  document.getElementById('s-negara').textContent = new Set(places.map(p => p.negara).filter(Boolean)).size;
+  document.getElementById('s-cat').textContent = new Set(places.map(p => p.cat)).size;
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+window.deletePlace = function(id) {
+  places = places.filter(p => p.id !== id);
+  savePlaces();
+  renderAll();
+};
+
+map.on('click', function(e) {
+  pendingLatLng = e.latlng;
+  document.getElementById('add-panel').style.display = 'block';
+  document.getElementById('f-name').value = '';
+  document.getElementById('f-note').value = '';
+  document.getElementById('f-img').value = '';
+  document.getElementById('f-kota').value = '';
+  document.getElementById('f-negara').value = 'Indonesia';
+  document.getElementById('add-title').textContent = 'Tambah lokasi — ' + e.latlng.lat.toFixed(3) + ', ' + e.latlng.lng.toFixed(3);
+  document.getElementById('add-panel').scrollIntoView({behavior:'smooth', block:'nearest'});
+  document.getElementById('f-name').focus();
+});
+
+document.getElementById('btn-save').onclick = function() {
+  const name = document.getElementById('f-name').value.trim();
+  if (!name || !pendingLatLng) return;
+  const p = {
+    id: Date.now().toString(),
+    name,
+    cat: document.getElementById('f-cat').value,
+    kota: document.getElementById('f-kota').value.trim(),
+    negara: document.getElementById('f-negara').value.trim(),
+    note: document.getElementById('f-note').value.trim(),
+    img: document.getElementById('f-img').value.trim(),
+    lat: pendingLatLng.lat,
+    lng: pendingLatLng.lng,
+  };
+  places.push(p);
+  savePlaces();
+  pendingLatLng = null;
+  document.getElementById('add-panel').style.display = 'none';
+  renderAll();
+  if (markers[p.id]) map.flyTo([p.lat, p.lng], 12, {duration: 1});
+};
+
+document.getElementById('btn-cancel').onclick = function() {
+  pendingLatLng = null;
+  document.getElementById('add-panel').style.display = 'none';
+};
+
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.onclick = function() {
+    activeFilter = this.dataset.cat;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    this.classList.add('active');
+    renderAll();
+  };
+});
+
+loadPlaces();
+</script>
+</body>
+</html>
